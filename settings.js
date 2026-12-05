@@ -2,7 +2,7 @@
 
 function createGameSettings({ renderer, scene, camera, sun }) {
   const defaults = { fov: 67, sensitivity: 1, units: "km/h", showMinimap: true, showCrosshair: true,
-    shaders: true, shadows: true, quality: "1" };
+    shaders: true, shadows: true, flashes: true, quality: "1", volume: .65 };
   const id = "berlin-settings-v1";
   const values = { ...defaults };
   try {
@@ -14,6 +14,7 @@ function createGameSettings({ renderer, scene, camera, sun }) {
 
   values.fov = THREE.MathUtils.clamp(values.fov, 55, 95);
   values.sensitivity = THREE.MathUtils.clamp(values.sensitivity, .5, 2);
+  values.volume = THREE.MathUtils.clamp(values.volume, 0, 1);
   if (!["km/h", "mph"].includes(values.units)) values.units = defaults.units;
   if (!["0.75", "1", "1.5"].includes(values.quality)) values.quality = defaults.quality;
   const sky = new THREE.Mesh(new THREE.SphereGeometry(195, 32, 16), new THREE.ShaderMaterial({

@@ -7,6 +7,8 @@
   <title>Berlin Sandbox</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="vendor/three.min.js"></script>
+  <script defer src="characters.js"></script>
+  <script defer src="audio.js"></script>
   <script defer src="vehicles.js"></script>
   <script defer src="equipment.js"></script>
   <script defer src="settings.js"></script>
@@ -28,33 +30,35 @@
     <aside id="speedometer" hidden aria-label="Vehicle speed"><span id="car-name"></span><div><strong id="speed">0</strong><span id="speed-unit">km/h</span></div><meter id="speed-meter" max="140" value="0" aria-label="Speed"></meter><p>W / S Drive · A / D Steer · Space Brake · F Exit</p></aside>
     <aside id="equipment-hud" hidden><span id="equipment-name"></span><span id="equipment-hits"></span></aside>
     <footer><span><kbd>WASD</kbd> Move</span><span><kbd>F</kbd> Interact</span><span><kbd>V</kbd> Camera</span><span><kbd>Esc</kbd> Pause</span></footer>
-    <section id="pause" class="overlay">
+    <section id="pause" class="overlay title-screen" role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <div class="panel">
-        <p class="eyebrow">BERLIN SANDBOX</p>
-        <h2 id="pause-title">Practice District</h2>
-        <p class="description">Explore the square, the riverside and the station. Look for teal markers you can operate.</p>
-        <button id="play" class="primary" type="button">Enter district <span aria-hidden="true">↗</span></button>
-        <div class="settings-tabs">
+        <p class="eyebrow">PRACTICE DISTRICT · BERLIN</p>
+        <h2 id="pause-title">Berlin Sandbox</h2>
+        <p class="description">Explore the district on foot or by car, meet pedestrians, and try your loadout at the Alexanderplatz range.</p>
+        <button id="play" class="primary" type="button">New game <span aria-hidden="true">↗</span></button>
+        <div class="menu-links">
+          <button type="button" id="continue-game" disabled>Continue checkpoint</button>
           <button type="button" data-panel="armory"><kbd>B</kbd> Loadout</button>
           <button type="button" data-panel="settings"><kbd>O</kbd> Settings</button>
+          <button type="button" data-panel="map"><kbd>M</kbd> District map</button>
+          <button type="button" data-panel="controls">Controls</button>
         </div>
-        <p class="keys">Mouse to look · Shift to sprint · Space to jump · Ctrl to crouch · Q / E to lean</p>
-        <p class="keys">K saves a checkpoint · L loads it</p>
       </div>
     </section>
-    <section id="map" class="overlay" hidden>
+    <section id="map" class="overlay" role="dialog" aria-modal="true" aria-labelledby="map-title" hidden>
       <div class="panel map-panel">
-        <div class="map-heading"><div><p class="eyebrow">BERLIN SANDBOX</p><h2>District map</h2></div><button id="close-map" type="button" aria-label="Close map">✕</button></div>
+        <div class="map-heading"><div><p class="eyebrow">BERLIN SANDBOX</p><h2 id="map-title">District map</h2></div><button id="close-map" type="button" aria-label="Close map">✕</button></div>
         <canvas id="district-map" width="560" height="370" aria-label="District street layout"></canvas>
         <div id="destinations"></div>
       </div>
     </section>
-    <section id="settings" class="overlay" hidden>
+    <section id="settings" class="overlay" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
       <div class="panel">
-        <div class="map-heading"><h2>Settings</h2><button class="close-panel" type="button" aria-label="Close settings">✕</button></div>
+        <div class="map-heading"><h2 id="settings-title">Settings</h2><button class="close-panel" type="button" aria-label="Close settings">✕</button></div>
         <div class="settings-tabs" role="group" aria-label="Settings category">
           <button type="button" data-tab="general" aria-pressed="true">General</button>
           <button type="button" data-tab="graphics" aria-pressed="false">Graphics</button>
+          <button type="button" data-tab="sound" aria-pressed="false">Audio</button>
         </div>
         <div id="general" class="fields">
           <label>Field of view <input id="fov" type="range" min="55" max="95" step="1"></label>
@@ -66,22 +70,42 @@
         <div id="graphics" class="fields" hidden>
           <label>Atmospheric shaders <input id="shaders" type="checkbox"></label>
           <label>Dynamic shadows <input id="shadows" type="checkbox"></label>
+          <label>Blaster flashes <input id="flashes" type="checkbox"></label>
           <label>Render quality <select id="quality"><option value="0.75">Performance</option><option value="1">Standard</option><option value="1.5">High</option></select></label>
+        </div>
+        <div id="sound" class="fields" hidden>
+          <label>Master volume <input id="volume" type="range" min="0" max="1" step="0.05"></label>
         </div>
         <button id="reset-settings" type="button">Reset defaults</button>
       </div>
     </section>
-    <section id="armory" class="overlay" hidden>
+    <section id="armory" class="overlay" role="dialog" aria-modal="true" aria-labelledby="armory-title" hidden>
       <div class="panel">
-        <div class="map-heading"><h2>Loadout</h2><button class="close-panel" type="button" aria-label="Close loadout">✕</button></div>
+        <div class="map-heading"><h2 id="armory-title">Loadout</h2><button class="close-panel" type="button" aria-label="Close loadout">✕</button></div>
         <p class="description">Test your arcade blaster on the teal rings near Alexanderplatz.</p>
         <div class="fields">
-          <label>Blaster <select id="blaster"><option value="pulse">Pulse Carbine</option><option value="spark">Spark Compact</option></select></label>
+          <label>Blaster <select id="blaster"></select></label>
           <label>Optic <select id="optic"><option value="none">None</option><option value="halo">Halo ring</option><option value="prism">Prism sight</option></select></label>
           <label>Side module <select id="module"><option value="none">None</option><option value="coil">Light coil</option><option value="fin">Stabilizer fin</option></select></label>
           <label>Finish <select id="skin"><option value="mint">Mint Alloy</option><option value="amber">Amber Circuit</option><option value="ice">Arctic Glass</option><option value="carbon">Carbon Ink</option></select></label>
         </div>
         <button type="button" id="equip" class="primary">Equip and resume <span aria-hidden="true">↗</span></button>
+      </div>
+    </section>
+    <section id="controls" class="overlay" role="dialog" aria-modal="true" aria-labelledby="controls-title" hidden>
+      <div class="panel">
+        <div class="map-heading"><h2 id="controls-title">Controls</h2><button class="close-panel" type="button" aria-label="Close controls">✕</button></div>
+        <dl class="control-list">
+          <dt>Move / look</dt><dd>WASD / mouse or arrows</dd>
+          <dt>Sprint / crouch / jump</dt><dd>Shift / Ctrl / Space</dd>
+          <dt>Lean / change camera</dt><dd>Q or E / V</dd>
+          <dt>Interact, talk, enter or exit car</dt><dd>F</dd>
+          <dt>Equip / aim / fire</dt><dd>1 / right mouse or X / left mouse or R</dd>
+          <dt>Drive / steer / brake</dt><dd>W or S / A or D / Space</dd>
+          <dt>Map / loadout / settings</dt><dd>M / B / O</dd>
+          <dt>Save / load checkpoint</dt><dd>K / L</dd>
+          <dt>Pause / back</dt><dd>Esc</dd>
+        </dl>
       </div>
     </section>
   </main>

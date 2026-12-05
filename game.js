@@ -85,9 +85,18 @@ for (let z = -25; z < 26; z += 6) box(0, -.009, z, 68, .019, .035, "#938e81");
 for (let x = -4; x <= 4; x += 1.2) box(x, .006, 27, .61, .019, 4, "#dcd5bf");
 
 const windows = [];
+const stonework = [];
 function facade(x, z, w, h, d, color) {
   box(x, h / 2, z, w, h, d, color, { solid: true, shadow: true });
   box(x, h + .14, z, w + .45, .28, d + .45, "#555d58");
+  box(x, .12, z, w + .08, .24, d + .08, "#7b766b");
+  for (let y = 4.1; y < h - 1; y += 4.9) {
+    stonework.push([x, y, z, w + .10, .088, d + .10, "#9d9587"]);
+  }
+  for (const side of [-1, 1]) {
+    stonework.push([x + side * (w / 2 - .24), h / 2, z, .24, h, d + .11, "#8c8577"]);
+    stonework.push([x, h / 2, z + side * (d / 2 - .24), w + .11, h, .24, "#a9a092"]);
+  }
   box(x, 2.65, z, w + .10, .16, d + .1, "#77756e");
   for (let y = 1.62; y < h - .8; y += 2.45) {
     for (let offset = -w / 2 + 1.2; offset < w / 2 - .6; offset += 2.15) {
@@ -123,6 +132,30 @@ windows.forEach(([x, y, z, w, h, d], index) => {
   windowMesh.setColorAt(index, new THREE.Color(glass[Math.floor(random() * glass.length)]));
 });
 scene.add(windowMesh);
+function addStreetDetails() {
+  const details = [...stonework];
+  for (const [x, y, z, w, h, d] of windows) {
+    details.push([x, y - .65, z, w + .09, .09, d + .09, "#b0a994"]);
+    details.push([x, y, z, w < d ? w + .011 : .033, h, w < d ? .033 : d + .011, "#899692"]);
+  }
+  for (let x = -44; x <= 73; x += 2.6) {
+    for (const z of [23.9, 38.1]) details.push([x, .045, z, 2.48, .09, .27, "#a9a89a"]);
+  }
+  for (let z = -52; z < 22; z += 2.6) {
+    for (const x of [35.9, 50.1]) details.push([x, .045, z, .27, .09, 2.48, "#a9a89a"]);
+  }
+  const mesh = new THREE.InstancedMesh(unitBox, material("#ffffff"), details.length);
+  for (const [index, [x, y, z, w, h, d, color]] of details.entries()) {
+    transform.position.set(x, y, z);
+    transform.scale.set(w, h, d);
+    transform.updateMatrix();
+    mesh.setMatrixAt(index, transform.matrix);
+    mesh.setColorAt(index, new THREE.Color(color));
+  }
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+addStreetDetails();
 
 cylinder(9, .35, -33, 5.2, 5.8, .7, "#b0aaa0");
 cylinder(9, 16, -33, .85, 1.75, 31, "#c8c0ad");
@@ -159,6 +192,15 @@ for (const x of [-15, 17]) {
   for (const z of [16, -5, -23]) lamp(x, z);
   tree(x, -12);
   box(x, .35, -10, 3.6, .7, .68, "#89705d", { solid: true });
+}
+for (const x of [-14, 14]) {
+  box(x, .11, 5.5, 3.2, .22, 3.1, "#777e69", { solid: true, shadow: true });
+  for (const offset of [-.74, 0, .74]) {
+    const shrub = new THREE.Mesh(new THREE.IcosahedronGeometry(.55, 1), material("#527150"));
+    shrub.position.set(x + offset, .48, 5.5);
+    shrub.scale.y = .8;
+    scene.add(shrub);
+  }
 }
 box(9, .18, 9, 2.4, .36, 1.4, "#b0ab99", { solid: true, shadow: true });
 box(12, .25, 9, 2.4, .5, 1.4, "#a2a192", { solid: true, shadow: true });
@@ -203,12 +245,9 @@ addMarker(0, 11.6, "Square marker");
 addMarker(-49, -15.5, "Riverside marker");
 addMarker(43, -31, "Station marker");
 
-const avatar = new THREE.Group();
+const rig = createHumanoid({ box, material, coat: "#365452", trousers: "#293537", skin: "#ba8d70", hair: "#433932" });
+const avatar = rig.root;
 scene.add(avatar);
-box(0, 1.01, 0, .47, .63, .28, "#355450", { parent: avatar, shadow: true });
-box(0, 1.46, 0, .28, .29, .26, "#c5a38c", { parent: avatar, shadow: true });
-const leftLeg = box(-.12, .36, 0, .16, .7, .17, "#293537", { parent: avatar, shadow: true });
-const rightLeg = box(.12, .36, 0, .16, .7, .17, "#293537", { parent: avatar, shadow: true });
 
 const player = {
   x: destinations[0].x, y: 0, z: destinations[0].z, yaw: 0, pitch: -.045,
@@ -220,6 +259,8 @@ const pointerTarget = renderer.domElement;
 let mode = "menu";
 let lean = 0;
 let stride = 0;
+let walking = false;
+let hasPlayed = false;
 let statusTimer;
 const directionalKeys = new Set([
   "KeyW", "KeyA", "KeyS", "KeyD", "Space", "ShiftLeft", "ShiftRight",
@@ -245,10 +286,12 @@ function updatePlayer(dt) {
   const distance = speed * dt / Math.max(1, Math.hypot(forward, strafe));
   const sin = Math.sin(player.yaw);
   const cos = Math.cos(player.yaw);
+  const priorX = player.x;
+  const priorZ = player.z;
   const dx = (strafe * cos - forward * sin) * distance;
   const dz = (-forward * cos - strafe * sin) * distance;
-  if (canStandAt(player.x + dx, player.y, player.z, height) && !fleet.occupied(player.x + dx, player.z)) player.x += dx;
-  if (canStandAt(player.x, player.y, player.z + dz, height) && !fleet.occupied(player.x, player.z + dz)) player.z += dz;
+  if (canStandAt(player.x + dx, player.y, player.z, height) && !fleet.occupied(player.x + dx, player.z) && !pedestrians.occupied(player.x + dx, player.z)) player.x += dx;
+  if (canStandAt(player.x, player.y, player.z + dz, height) && !fleet.occupied(player.x, player.z + dz) && !pedestrians.occupied(player.x, player.z + dz)) player.z += dz;
 
   const oldY = player.y;
   player.vertical -= 15 * dt;
@@ -269,10 +312,9 @@ function updatePlayer(dt) {
     (Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"))) * 1.7 * dt,
     (Number(keys.has("ArrowDown")) - Number(keys.has("ArrowUp"))) * 1.45 * dt,
   );
-  stride += Math.hypot(dx, dz) * 7;
-  const step = player.grounded && (forward || strafe) ? Math.sin(stride) * .34 : 0;
-  leftLeg.rotation.x = step;
-  rightLeg.rotation.x = -step;
+  const walked = Math.hypot(player.x - priorX, player.z - priorZ);
+  stride += walked * 8.5;
+  walking = walked > .0001;
 }
 function look(horizontal, vertical) {
   player.yaw = Math.atan2(Math.sin(player.yaw - horizontal), Math.cos(player.yaw - horizontal));
@@ -297,8 +339,12 @@ function clearPathFraction(origin, offset, margin) {
   return 1;
 }
 const preferences = createGameSettings({ renderer, scene, camera, sun });
-const fleet = createTestFleet({ scene, box, canStandAt, keys, player, report, settings: preferences.values });
-const equipment = createPracticeEquipment({ scene, camera, box, clearPathFraction, report });
+const audio = createGameAudio(() => preferences.values.volume);
+const pedestrians = createPedestrians({ scene, box, material, canStandAt, report });
+const fleet = createTestFleet({ scene, box, canStandAt, keys, player, report, settings: preferences.values,
+  pedestrianAt: pedestrians.occupied });
+const equipment = createPracticeEquipment({ scene, camera, rig, box, clearPathFraction, report, audio,
+  settings: preferences.values });
 
 function updateCamera() {
   if (fleet.driving()) {
@@ -322,7 +368,8 @@ function updateCamera() {
   avatar.visible = player.third && fraction > .24;
   avatar.position.set(player.x, player.y, player.z);
   avatar.rotation.y = player.yaw;
-  avatar.scale.y = player.crouched ? .62 : 1;
+  if (avatar.visible) rig.pose(stride, walking ? .85 : 0, player.crouched, !player.grounded,
+    equipment.held(), player.pitch, equipment.supportReach());
 }
 const focusOffset = new THREE.Vector3();
 function focusedMarker() {
@@ -347,7 +394,9 @@ function interact() {
   const marker = focusedMarker();
   if (!marker) {
     const car = fleet.nearest();
+    const neighbor = pedestrians.nearby(player);
     if (car && player.grounded) fleet.enter(car);
+    else if (neighbor) pedestrians.greet(neighbor, player);
     return;
   }
   marker.active = !marker.active;
@@ -445,12 +494,28 @@ function setMode(next) {
   $("map").hidden = next !== "map";
   $("settings").hidden = next !== "settings";
   $("armory").hidden = next !== "armory";
+  $("controls").hidden = next !== "controls";
+  equipment.setAim(false);
+  walking = false;
+  document.querySelectorAll(".game-nav, footer").forEach((item) => { item.inert = next !== "play"; });
+  if (next === "menu") {
+    try {
+      $("continue-game").disabled = !localStorage.getItem(checkpointKey);
+    } catch { $("continue-game").disabled = true; }
+  }
   $("crosshair").hidden = next !== "play";
   $("prompt").textContent = "";
   if (next !== "play" && document.pointerLockElement === pointerTarget) document.exitPointerLock();
   if (next === "map") drawMap($("district-map"), true);
+  if (next !== "play") {
+    const panel = $(next === "menu" ? "pause" : next);
+    panel.querySelector("button:not(:disabled)")?.focus({ preventScroll: true });
+  }
 }
 function play() {
+  audio.unlock();
+  hasPlayed = true;
+  $("pause").classList.remove("title-screen");
   $("pause-title").textContent = "Paused";
   $("play").firstChild.textContent = "Resume district ";
   setMode("play");
@@ -474,7 +539,18 @@ for (const destination of destinations) {
   button.addEventListener("click", () => chooseDestination(destination));
   $("destinations").append(button);
 }
-$("play").addEventListener("click", play);
+$("play").addEventListener("click", () => {
+  if (!hasPlayed) {
+    const { x, z, yaw } = destinations[0];
+    Object.assign(player, { x, z, yaw });
+  }
+  play();
+});
+$("continue-game").addEventListener("click", () => {
+  fleet.exit(true);
+  loadCheckpoint();
+  play();
+});
 $("map-button").addEventListener("click", () => setMode("map"));
 $("close-map").addEventListener("click", () => setMode("menu"));
 $("settings-button").addEventListener("click", () => setMode("settings"));
@@ -490,8 +566,12 @@ $("equip").addEventListener("click", () => {
   play();
 });
 pointerTarget.addEventListener("mousedown", (event) => {
-  if (event.button === 0 && mode === "play" && !fleet.driving()) equipment.fire();
+  if (mode !== "play" || fleet.driving()) return;
+  if (event.button === 0) equipment.fire();
+  if (event.button === 2) equipment.setAim(true);
 });
+pointerTarget.addEventListener("contextmenu", (event) => event.preventDefault());
+addEventListener("mouseup", (event) => { if (event.button === 2) equipment.setAim(false); });
 document.addEventListener("pointerlockchange", () => {
   if (mode === "play" && document.pointerLockElement !== pointerTarget) setMode("menu");
 });
@@ -501,9 +581,13 @@ document.addEventListener("mousemove", (event) => {
   if (fleet.driving()) fleet.adjustView(event.movementX * scale, event.movementY * scale);
   else look(event.movementX * scale, event.movementY * scale);
 });
-addEventListener("blur", () => keys.clear());
+addEventListener("blur", () => {
+  keys.clear();
+  equipment.setAim(false);
+});
 addEventListener("keydown", (event) => {
   const { code, repeat } = event;
+  if (event.target instanceof HTMLSelectElement && code !== "Escape") return;
   if (code === "KeyM" && !repeat) {
     setMode(mode === "map" ? "menu" : "map");
     return;
@@ -513,7 +597,7 @@ addEventListener("keydown", (event) => {
     setMode(mode === panel ? "menu" : panel);
     return;
   }
-  if (code === "Escape" && ["map", "settings", "armory"].includes(mode)) {
+  if (code === "Escape" && ["map", "settings", "armory", "controls"].includes(mode)) {
     setMode("menu");
     return;
   }
@@ -529,6 +613,7 @@ addEventListener("keydown", (event) => {
   }
   if (code === "KeyV" && !fleet.driving()) player.third = !player.third;
   if (code === "Digit1" && !fleet.driving()) equipment.toggle();
+  if (code === "KeyX" && !fleet.driving()) equipment.toggleAim();
   if (code === "KeyR" && !fleet.driving()) equipment.fire();
   if (code === "KeyF") interact();
   if (code === "KeyK") saveCheckpoint();
@@ -546,15 +631,22 @@ setMode("menu");
 let lastTime = performance.now();
 let lastHud = 0;
 renderer.setAnimationLoop((now) => {
-  const dt = Math.min(Math.max(0, (now - lastTime) / 1000), .035);
+  const dt = Math.min(Math.max(0, (now - lastTime) / 1000), .10);
   lastTime = now;
   if (mode === "play") {
-    if (fleet.driving()) fleet.update(dt);
-    else updatePlayer(dt);
+    const steps = Math.max(1, Math.ceil(dt / .025));
+    const step = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      if (fleet.driving()) fleet.update(step);
+      else updatePlayer(step);
+      pedestrians.update(step, player, fleet);
+    }
   }
   updateCamera();
   preferences.updateSky();
-  equipment.update(now, mode === "play" && !fleet.driving());
+  equipment.update(now, dt, mode === "play" && !fleet.driving(), player.third, stride, walking);
+  audio.step(now, mode === "play" && !fleet.driving() && walking && player.grounded, player.crouched);
+  audio.update(fleet.speed(), mode === "play" && fleet.driving(), keys.has("KeyW"));
   if (now - lastHud >= 75) {
     lastHud = now;
     drawMap($("minimap"), false);
@@ -565,9 +657,10 @@ renderer.setAnimationLoop((now) => {
     if (mode === "play") {
       const marker = !fleet.driving() && focusedMarker();
       const car = !fleet.driving() && fleet.nearest();
+      const neighbor = !fleet.driving() && pedestrians.nearby(player);
       $("prompt").textContent = fleet.driving() ? "" : marker
         ? `F · ${marker.active ? "Lower" : "Raise"} ${marker.name.toLowerCase()}`
-        : car ? `F · Drive ${car.name}` : "";
+        : car ? `F · Drive ${car.name}` : neighbor ? `F · Talk to ${neighbor.name}` : "";
     }
   }
   renderer.render(scene, camera);

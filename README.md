@@ -24,22 +24,25 @@ python3 -m http.server 3000
 | W/S, A/D, Space while driving | Accelerate or reverse, steer, brake |
 | B | Open loadout and select a blaster, attachments, and finish |
 | 1 | Equip or holster the blaster |
+| Right mouse or X | Aim with any blaster |
 | Left click or R | Fire at practice targets |
-| O | Open general and graphics settings |
+| O | Open general, graphics, and audio settings |
 | M | Open the district map |
 | K / L | Save / load a checkpoint in this browser |
 | Esc | Pause |
 
 ## Practice district
 
-The Pulse Carbine and Spark Compact are fictional arcade blasters for the teal target rings. The loadout saves your optic, side module, and finish in the browser. The HUD counts target hits for the current session.
+The practice loadout includes seven fictional blasters representing standard rifle, compact rifle, submachine gun, sidearm, precision rifle, shotgun, and non-lethal categories. Customize the optic, side module, and finish. First-person arms follow the equipped blaster, while the third-person model is held by the character and follows the aim pose. Flashes, light bursts, and synthetic sounds play on firing. Shots score on the teal range rings.
 
-Three prototype cars are parked in the district. Look for copper car markers on the map. The Mitte Coupe is a short walk diagonally back and right from the Alexanderplatz spawn. The driving HUD shows live speed in km/h or mph.
+Six pedestrians walk short routes around the district, pause around cars and the player, and offer German or English greetings when you approach and press F.
 
-General settings save field of view, look sensitivity, speed units, and HUD visibility. Graphics settings control the atmospheric sky shader and tone mapping, dynamic shadows, and render scale.
+Three prototype cars are parked in the district. Look for copper car markers on the map. The Mitte Coupe is a short walk diagonally back and right from the Alexanderplatz spawn. The driving HUD shows live speed in km/h or mph. Steering eases in and tightens at lower speeds. Braking builds progressively, and the cars have moving wheels, suspension-like body motion, brake lamps, and synthesized engine audio.
+
+General settings save field of view, look sensitivity, speed units, and HUD visibility. Graphics settings control the atmospheric sky shader, dynamic shadows, render scale, and blaster flashes. Audio settings control the master volume. The main menu offers a new game, checkpoint continuation, loadout, settings, and a controls reference.
 
 ## GitHub Pages
 
 Publish from the root of `main` in **Settings → Pages → Deploy from a branch**. The project is static HTML, CSS, JavaScript, and original procedural geometry.
 
-Three.js r160 is vendored under the [MIT license](vendor/THREE-LICENSE.txt). The fictional district uses hand-authored layouts, meshes, and signs.
+Three.js r160 is vendored under the [MIT license](vendor/THREE-LICENSE.txt). The fictional district uses hand-authored layouts, meshes, signs, and procedurally generated sound. Audio uses the browser Web Audio API.
