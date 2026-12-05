@@ -1,0 +1,511 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#b5c7c7");
+scene.fog = new THREE.FogExp2("#b5c7c7", 0.006);
+const camera = new THREE.PerspectiveCamera(67, innerWidth / innerHeight, 0.07, 270);
+camera.rotation.order = "YXZ";
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch {
+  $("pause-title").textContent = "WebGL is unavailable";
+  $("play").disabled = true;
+  $("pause").querySelector(".description").textContent = "Enable hardware acceleration or try a desktop browser with WebGL support.";
+  throw new Error("WebGL renderer could not start.");
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+$("view").append(renderer.domElement);
+scene.add(new THREE.HemisphereLight("#e2f0f7", "#68635a", 1.75));
+const sun = new THREE.DirectionalLight("#fff1d2", 2);
+sun.position.set(-45, 70, 28);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -72, right: 72, top: 72, bottom: -72, far: 180 });
+sun.shadow.normalBias = 0.035;
+scene.add(sun);
+
+const unitBox = new THREE.BoxGeometry(1, 1, 1);
+const materials = new Map();
+const obstacles = [];
+const markers = [];
+const destinations = [
+  { name: "Alexanderplatz", x: 0, z: 15, yaw: 0 },
+  { name: "Spree Promenade", x: -47, z: -13, yaw: Math.PI / 2 },
+  { name: "Nordbahnhof", x: 43, z: -35, yaw: Math.PI },
+];
+function material(color) {
+  if (!materials.has(color)) materials.set(color, new THREE.MeshStandardMaterial({ color }));
+  return materials.get(color);
+}
+function box(x, y, z, width, height, depth, color, options = {}) {
+  const mesh = new THREE.Mesh(unitBox, material(color));
+  mesh.position.set(x, y, z);
+  mesh.scale.set(width, height, depth);
+  mesh.castShadow = options.shadow === true;
+  mesh.receiveShadow = true;
+  (options.parent ?? scene).add(mesh);
+  if (options.solid) {
+    obstacles.push({ x, z, width, depth, bottom: y - height / 2, top: y + height / 2 });
+  }
+  return mesh;
+}
+function cylinder(x, y, z, top, bottom, height, color) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, height, 12), material(color));
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  return mesh;
+}
+let seed = 43;
+function random() {
+  seed = (1664525 * seed + 1013904223) >>> 0;
+  return seed / 4294967296;
+}
+
+box(0, -0.37, 0, 159, .7, 150, "#625f59");
+box(0, -0.12, -1, 70, .19, 53, "#ada394");
+box(0, -0.08, 31, 158, .14, 14, "#454d4e");
+box(43, -0.09, -12, 14, .16, 105, "#465052");
+box(-49, -0.055, 0, 14, .09, 150, "#8c978c");
+const river = box(-68, -.045, 0, 15, .06, 150, "#4c8b91");
+river.material = new THREE.MeshStandardMaterial({ color: "#4c8993", roughness: .34, metalness: .24 });
+for (let x = -37; x < 72; x += 6) box(x, -.002, 31, 2.9, .024, .17, "#e4d7ad");
+for (let z = -62; z < 22; z += 6) box(43, -.002, z, .17, .024, 2.9, "#e4d7ad");
+for (let x = -29; x < 37; x += 6) {
+  box(x, -.009, -1, .035, .019, 52, "#938e81");
+}
+for (let z = -25; z < 26; z += 6) box(0, -.009, z, 68, .019, .035, "#938e81");
+for (let x = -4; x <= 4; x += 1.2) box(x, .006, 27, .61, .019, 4, "#dcd5bf");
+
+const windows = [];
+function facade(x, z, w, h, d, color) {
+  box(x, h / 2, z, w, h, d, color, { solid: true, shadow: true });
+  box(x, h + .14, z, w + .45, .28, d + .45, "#555d58");
+  box(x, 2.65, z, w + .10, .16, d + .1, "#77756e");
+  for (let y = 1.62; y < h - .8; y += 2.45) {
+    for (let offset = -w / 2 + 1.2; offset < w / 2 - .6; offset += 2.15) {
+      for (const side of [-1, 1]) windows.push([x + offset, y, z + side * (d / 2 + .015), 1.15, 1.24, .08]);
+    }
+    for (let offset = -d / 2 + 1.1; offset < d / 2 - .6; offset += 2.15) {
+      for (const side of [-1, 1]) windows.push([x + side * (w / 2 + .015), y, z + offset, .08, 1.24, 1.15]);
+    }
+  }
+}
+facade(-24, -23, 16, 13, 9, "#a89982");
+facade(-29, -7, 9, 18, 15, "#899b92");
+facade(-32, 13, 9, 12, 13, "#a87966");
+facade(27, -20, 14, 18, 13, "#a89079");
+facade(27, 8, 13, 10, 15, "#b0a393");
+facade(55, -34, 12, 9, 24, "#8a9b91");
+facade(57, -61, 17, 18, 11, "#8b8b7b");
+const blockColors = ["#9a9682", "#a9a28f", "#879692", "#a08370", "#b2ac9b"];
+for (const z of [-58, 50, 67]) {
+  for (let x = -42; x < 65; x += 15) {
+    if (z < 0 && x > 37) continue;
+    facade(x, z, 10 + random() * 3, 10 + random() * 15, 10, blockColors[Math.floor(random() * blockColors.length)]);
+  }
+}
+const windowMesh = new THREE.InstancedMesh(unitBox, material("#55737a"), windows.length);
+const transform = new THREE.Object3D();
+const glass = ["#527079", "#43585c", "#8d9f9e", "#6e8185", "#c5a77d"];
+windows.forEach(([x, y, z, w, h, d], index) => {
+  transform.position.set(x, y, z);
+  transform.scale.set(w, h, d);
+  transform.updateMatrix();
+  windowMesh.setMatrixAt(index, transform.matrix);
+  windowMesh.setColorAt(index, new THREE.Color(glass[Math.floor(random() * glass.length)]));
+});
+scene.add(windowMesh);
+
+cylinder(9, .35, -33, 5.2, 5.8, .7, "#b0aaa0");
+cylinder(9, 16, -33, .85, 1.75, 31, "#c8c0ad");
+obstacles.push({ x: 9, z: -33, width: 3.5, depth: 3.5, bottom: 0, top: 31 });
+const deck = new THREE.Mesh(new THREE.SphereGeometry(3.35, 24, 16), material("#9caeaa"));
+deck.position.set(9, 32, -33);
+deck.scale.y = .81;
+deck.castShadow = true;
+scene.add(deck);
+cylinder(9, 32, -33, 3.25, 3.25, .6, "#49626a");
+cylinder(9, 39, -33, .13, .52, 10, "#e1ddc7");
+cylinder(9, 44.5, -33, .085, .15, 2, "#c76d56");
+
+function tree(x, z) {
+  cylinder(x, 1.15, z, .12, .23, 2.3, "#675742");
+  const leaves = new THREE.Mesh(new THREE.IcosahedronGeometry(1.58, 1), material(random() > .5 ? "#476851" : "#607950"));
+  leaves.position.set(x, 2.65, z);
+  leaves.scale.set(1, 1.28, 1);
+  leaves.castShadow = true;
+  scene.add(leaves);
+}
+function lamp(x, z) {
+  cylinder(x, 1.7, z, .053, .075, 3.4, "#344242");
+  box(x, 3.37, z, .44, .12, .27, "#dcd7ad");
+}
+for (let z = -54; z < 66; z += 8) {
+  tree(-47, z);
+  lamp(-54, z);
+  box(-59, .5, z, .15, 1.05, .15, "#435859");
+  box(-59, .87, z + 4, .11, .13, 8, "#435859");
+}
+obstacles.push({ x: -59, z: 0, width: .3, depth: 150, bottom: 0, top: 1.1 });
+for (const x of [-15, 17]) {
+  for (const z of [16, -5, -23]) lamp(x, z);
+  tree(x, -12);
+  box(x, .35, -10, 3.6, .7, .68, "#89705d", { solid: true });
+}
+box(9, .18, 9, 2.4, .36, 1.4, "#b0ab99", { solid: true, shadow: true });
+box(12, .25, 9, 2.4, .5, 1.4, "#a2a192", { solid: true, shadow: true });
+for (const x of [51, 57, 63]) box(x, 2.3, -23, .25, 4.6, .25, "#626b67");
+box(57, 4.65, -23, 14, .3, 4, "#535d57", { shadow: true });
+
+function textSign(text, x, y, z, width, color = "#264947") {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 96;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, 512, 96);
+  ctx.strokeStyle = "#b8d5ca";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(8, 8, 496, 80);
+  ctx.fillStyle = "#f4f4e5";
+  ctx.font = "700 43px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 256, 49);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, width * 96 / 512),
+    new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }));
+  mesh.position.set(x, y, z);
+  scene.add(mesh);
+}
+textSign("ALEXANDERPLATZ", 5, 3.1, -22, 6);
+box(5, 1.54, -22.04, .11, 3.08, .11, "#334643");
+textSign("NORDBAHNHOF", 57, 4.1, -20.95, 6);
+textSign("SPREEPROMENADE", -53, 2.4, -10, 4);
+box(-53, 1.1, -10.03, .11, 2.2, .11, "#334643");
+
+function addMarker(x, z, name) {
+  box(x, .52, z, .62, 1.04, .62, "#415751", { solid: true, shadow: true });
+  const lamp = box(x, 1.17, z, .46, .22, .46, "#abd8c1");
+  lamp.material = new THREE.MeshStandardMaterial({ color: "#aae5c9", emissive: "#33aa81", emissiveIntensity: .7 });
+  markers.push({ x, z, name, lamp, active: false });
+}
+addMarker(0, 11.6, "Square marker");
+addMarker(-49, -15.5, "Riverside marker");
+addMarker(43, -31, "Station marker");
+
+const avatar = new THREE.Group();
+scene.add(avatar);
+box(0, 1.01, 0, .47, .63, .28, "#355450", { parent: avatar, shadow: true });
+box(0, 1.46, 0, .28, .29, .26, "#c5a38c", { parent: avatar, shadow: true });
+const leftLeg = box(-.12, .36, 0, .16, .7, .17, "#293537", { parent: avatar, shadow: true });
+const rightLeg = box(.12, .36, 0, .16, .7, .17, "#293537", { parent: avatar, shadow: true });
+
+const player = {
+  x: destinations[0].x, y: 0, z: destinations[0].z, yaw: 0, pitch: -.045,
+  vertical: 0, eye: 1.65, crouched: false, third: false, grounded: true,
+};
+const keys = new Set();
+const checkpointKey = "berlin-sandbox-checkpoint-v1";
+const pointerTarget = renderer.domElement;
+let mode = "menu";
+let lean = 0;
+let stride = 0;
+let statusTimer;
+const directionalKeys = new Set([
+  "KeyW", "KeyA", "KeyS", "KeyD", "Space", "ShiftLeft", "ShiftRight",
+  "ControlLeft", "ControlRight", "KeyQ", "KeyE", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+]);
+
+function intersectsXZ(obstacle, x, z, margin) {
+  return Math.abs(x - obstacle.x) < obstacle.width / 2 + margin
+    && Math.abs(z - obstacle.z) < obstacle.depth / 2 + margin;
+}
+function canStandAt(x, y, z, height) {
+  return x > -58.6 && x < 77 && z > -72 && z < 72 &&
+    !obstacles.some((item) => y < item.top - .012 && y + height > item.bottom
+      && intersectsXZ(item, x, z, .29));
+}
+function updatePlayer(dt) {
+  const wantsCrouch = keys.has("ControlLeft") || keys.has("ControlRight");
+  player.crouched = wantsCrouch || !canStandAt(player.x, player.y, player.z, 1.75);
+  const height = player.crouched ? 1.03 : 1.75;
+  const speed = player.crouched ? 2.15 : keys.has("ShiftLeft") || keys.has("ShiftRight") ? 8.3 : 4.65;
+  const forward = Number(keys.has("KeyW")) - Number(keys.has("KeyS"));
+  const strafe = Number(keys.has("KeyD")) - Number(keys.has("KeyA"));
+  const distance = speed * dt / Math.max(1, Math.hypot(forward, strafe));
+  const sin = Math.sin(player.yaw);
+  const cos = Math.cos(player.yaw);
+  const dx = (strafe * cos - forward * sin) * distance;
+  const dz = (-forward * cos - strafe * sin) * distance;
+  if (canStandAt(player.x + dx, player.y, player.z, height)) player.x += dx;
+  if (canStandAt(player.x, player.y, player.z + dz, height)) player.z += dz;
+
+  const oldY = player.y;
+  player.vertical -= 15 * dt;
+  const newY = oldY + player.vertical * dt;
+  let floor = 0;
+  let ceiling = Infinity;
+  for (const obstacle of obstacles) {
+    if (!intersectsXZ(obstacle, player.x, player.z, .29)) continue;
+    if (obstacle.top <= oldY + .013) floor = Math.max(floor, obstacle.top);
+    if (obstacle.bottom >= oldY + height) ceiling = Math.min(ceiling, obstacle.bottom);
+  }
+  player.y = Math.max(floor, Math.min(ceiling - height, newY));
+  player.grounded = player.y <= floor;
+  if (player.y !== newY) player.vertical = 0;
+  player.eye = THREE.MathUtils.damp(player.eye, player.crouched ? .93 : 1.65, 16, dt);
+  lean = THREE.MathUtils.damp(lean, Number(keys.has("KeyE")) - Number(keys.has("KeyQ")), 12, dt);
+  look(
+    (Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"))) * 1.7 * dt,
+    (Number(keys.has("ArrowDown")) - Number(keys.has("ArrowUp"))) * 1.45 * dt,
+  );
+  stride += Math.hypot(dx, dz) * 7;
+  const step = player.grounded && (forward || strafe) ? Math.sin(stride) * .34 : 0;
+  leftLeg.rotation.x = step;
+  rightLeg.rotation.x = -step;
+}
+function look(horizontal, vertical) {
+  player.yaw = Math.atan2(Math.sin(player.yaw - horizontal), Math.cos(player.yaw - horizontal));
+  player.pitch = THREE.MathUtils.clamp(player.pitch - vertical, -1.32, 1.12);
+}
+
+const eye = new THREE.Vector3();
+const heading = new THREE.Vector3();
+const side = new THREE.Vector3();
+const cameraOffset = new THREE.Vector3();
+const testPoint = new THREE.Vector3();
+function clearPathFraction(origin, offset, margin) {
+  const length = offset.length();
+  const steps = Math.max(1, Math.ceil(length / .14));
+  for (let step = 1; step <= steps; step++) {
+    testPoint.copy(origin).addScaledVector(offset, step / steps);
+    if (testPoint.y < .12 || obstacles.some((item) => testPoint.y >= item.bottom - margin
+      && testPoint.y <= item.top + margin && intersectsXZ(item, testPoint.x, testPoint.z, margin))) {
+      return (step - 1) / steps;
+    }
+  }
+  return 1;
+}
+function updateCamera() {
+  const sin = Math.sin(player.yaw);
+  const cos = Math.cos(player.yaw);
+  heading.set(-sin * Math.cos(player.pitch), Math.sin(player.pitch), -cos * Math.cos(player.pitch));
+  side.set(cos, 0, -sin);
+  eye.set(player.x, player.y + player.eye, player.z);
+  cameraOffset.copy(side).multiplyScalar(lean * .32);
+  if (player.third) {
+    cameraOffset.addScaledVector(side, .71).addScaledVector(heading, -3.1);
+    cameraOffset.y += .50;
+  }
+  const fraction = clearPathFraction(eye, cameraOffset, .09);
+  camera.position.copy(eye).addScaledVector(cameraOffset, fraction);
+  camera.rotation.set(player.pitch, player.yaw, -lean * .12 * fraction, "YXZ");
+  avatar.visible = player.third && fraction > .24;
+  avatar.position.set(player.x, player.y, player.z);
+  avatar.rotation.y = player.yaw;
+  avatar.scale.y = player.crouched ? .62 : 1;
+}
+const focusOffset = new THREE.Vector3();
+function focusedMarker() {
+  for (const marker of markers) {
+    focusOffset.set(marker.x, 1.38 + Number(marker.active) * .46, marker.z).sub(eye);
+    const distance = focusOffset.length();
+    if (distance > 4.4 || distance < .001 || heading.dot(focusOffset) / distance < .92) continue;
+    if (clearPathFraction(eye, focusOffset, 0) >= .9) return marker;
+  }
+  return null;
+}
+function report(message) {
+  $("status").textContent = message;
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => { $("status").textContent = ""; }, 3000);
+}
+function interact() {
+  const marker = focusedMarker();
+  if (!marker) return;
+  marker.active = !marker.active;
+  marker.lamp.position.y = marker.active ? 1.63 : 1.17;
+  marker.lamp.material.emissiveIntensity = marker.active ? 2.4 : .7;
+}
+function saveCheckpoint() {
+  if (!player.grounded) {
+    report("Land before saving a checkpoint.");
+    return;
+  }
+  try {
+    const { x, y, z, yaw, pitch, third, crouched } = player;
+    localStorage.setItem(checkpointKey, JSON.stringify({ x, y, z, yaw, pitch, third, crouched }));
+    report("Checkpoint saved");
+  } catch {
+    report("This browser could not save the checkpoint.");
+  }
+}
+function loadCheckpoint() {
+  try {
+    const save = JSON.parse(localStorage.getItem(checkpointKey));
+    const valid = save && [save.x, save.y, save.z, save.yaw, save.pitch].every(Number.isFinite)
+      && save.y >= 0 && save.y < 48 && Math.abs(save.pitch) <= 1.32 && Math.abs(save.yaw) <= Math.PI
+      && canStandAt(save.x, save.y, save.z, save.crouched === true ? 1.03 : 1.75);
+    if (valid) {
+      const { x, y, z, yaw, pitch, third, crouched } = save;
+      Object.assign(player, { x, y, z, yaw, pitch, third: third === true, crouched: crouched === true, vertical: 0 });
+      report("Checkpoint loaded");
+      return;
+    }
+  } catch {
+    // Missing or malformed storage is handled by the same status below.
+  }
+  report("No usable checkpoint");
+}
+
+function drawMap(canvas, overview) {
+  const ctx = canvas.getContext("2d");
+  const { width, height } = canvas;
+  const scale = overview ? Math.min(width / 151, height / 153) : 2.8;
+  const centerX = overview ? 3 : player.x;
+  const centerZ = overview ? 0 : player.z;
+  const x = (worldX) => width / 2 + (worldX - centerX) * scale;
+  const y = (worldZ) => height / 2 + (worldZ - centerZ) * scale;
+  const rect = (worldX, worldZ, w, h, fill) => {
+    ctx.fillStyle = fill;
+    ctx.fillRect(x(worldX - w / 2), y(worldZ - h / 2), w * scale, h * scale);
+  };
+  ctx.fillStyle = "#182527";
+  ctx.fillRect(0, 0, width, height);
+  rect(-68, 0, 15, 150, "#2a5761");
+  rect(-49, 0, 14, 150, "#374c40");
+  rect(0, 31, 158, 14, "#34413f");
+  rect(43, -12, 14, 105, "#34413f");
+  rect(0, -1, 70, 53, "#3d4944");
+  for (const item of obstacles) {
+    if (item.top > 5) rect(item.x, item.z, item.width, item.depth, "#67766d");
+  }
+  for (const destination of destinations) {
+    rect(destination.x, destination.z, 2.4, 2.4, "#dfbd82");
+    if (overview) {
+      ctx.font = "12px system-ui";
+      ctx.fillStyle = "#f2edde";
+      ctx.fillText(destination.name, x(destination.x) + 7, y(destination.z) - 5);
+    }
+  }
+  ctx.save();
+  ctx.translate(x(player.x), y(player.z));
+  ctx.rotate(-player.yaw);
+  ctx.fillStyle = "#b8f5d6";
+  ctx.beginPath();
+  ctx.moveTo(0, -7);
+  ctx.lineTo(5, 5);
+  ctx.lineTo(0, 3);
+  ctx.lineTo(-5, 5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function setMode(next) {
+  mode = next;
+  keys.clear();
+  $("pause").hidden = next !== "menu";
+  $("map").hidden = next !== "map";
+  $("crosshair").hidden = next !== "play";
+  $("prompt").textContent = "";
+  if (next !== "play" && document.pointerLockElement === pointerTarget) document.exitPointerLock();
+  if (next === "map") drawMap($("district-map"), true);
+}
+function play() {
+  $("pause-title").textContent = "Paused";
+  $("play").firstChild.textContent = "Resume district ";
+  setMode("play");
+  try {
+    pointerTarget.requestPointerLock()?.catch(() => report("Use arrow keys to look."));
+  } catch {
+    report("Use arrow keys to look.");
+  }
+}
+function chooseDestination(destination) {
+  const { x, z, yaw } = destination;
+  Object.assign(player, { x, z, yaw, y: 0, pitch: -.045, vertical: 0, grounded: true });
+  report(destination.name);
+  play();
+}
+for (const destination of destinations) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = destination.name;
+  button.addEventListener("click", () => chooseDestination(destination));
+  $("destinations").append(button);
+}
+$("play").addEventListener("click", play);
+$("map-button").addEventListener("click", () => setMode("map"));
+$("close-map").addEventListener("click", () => setMode("menu"));
+document.addEventListener("pointerlockchange", () => {
+  if (mode === "play" && document.pointerLockElement !== pointerTarget) setMode("menu");
+});
+document.addEventListener("mousemove", (event) => {
+  if (mode === "play" && document.pointerLockElement === pointerTarget) look(event.movementX * .0024, event.movementY * .0024);
+});
+addEventListener("blur", () => keys.clear());
+addEventListener("keydown", (event) => {
+  const { code, repeat } = event;
+  if (code === "KeyM" && !repeat) {
+    setMode(mode === "map" ? "menu" : "map");
+    return;
+  }
+  if (code === "Escape" && mode === "map") {
+    setMode("menu");
+    return;
+  }
+  if (mode !== "play") return;
+  if (directionalKeys.has(code)) {
+    event.preventDefault();
+    keys.add(code);
+  }
+  if (repeat) return;
+  if (code === "Space" && player.grounded && !player.crouched) {
+    player.vertical = 5.3;
+    player.grounded = false;
+  }
+  if (code === "KeyV") player.third = !player.third;
+  if (code === "KeyF") interact();
+  if (code === "KeyK") saveCheckpoint();
+  if (code === "KeyL") loadCheckpoint();
+  if (code === "Escape" && !document.pointerLockElement) setMode("menu");
+});
+addEventListener("keyup", ({ code }) => keys.delete(code));
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+setMode("menu");
+let lastTime = performance.now();
+let lastHud = 0;
+renderer.setAnimationLoop((now) => {
+  const dt = Math.min(Math.max(0, (now - lastTime) / 1000), .035);
+  lastTime = now;
+  if (mode === "play") updatePlayer(dt);
+  updateCamera();
+  if (now - lastHud >= 75) {
+    lastHud = now;
+    drawMap($("minimap"), false);
+    const area = player.x < -38 ? destinations[1] : player.x > 36 && player.z < 1 ? destinations[2] : destinations[0];
+    $("district").textContent = area.name;
+    $("camera-label").textContent = player.third ? "THIRD PERSON" : "FIRST PERSON";
+    if (mode === "play") {
+      const marker = focusedMarker();
+      $("prompt").textContent = marker ? `F · ${marker.active ? "Lower" : "Raise"} ${marker.name.toLowerCase()}` : "";
+    }
+  }
+  renderer.render(scene, camera);
+});
