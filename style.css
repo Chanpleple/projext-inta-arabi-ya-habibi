@@ -49,3 +49,25 @@ h2 { font-size: clamp(1.8rem, 6vw, 3rem); line-height: 1; letter-spacing: -.055e
   .minimap { width: 106px; }
   footer { max-width: calc(100vw - 128px); }
 }
+
+.game-nav { position: absolute; top: 1.5rem; right: 1.5rem; display: flex; gap: .45rem; }
+.game-nav #map-button { position: static; }
+.game-nav button { font-size: .83rem; }
+#speedometer, #equipment-hud { position: absolute; bottom: 1.5rem; right: 12rem; min-width: 10rem; padding: .65rem .85rem; background: #142021ec; border: 1px solid #58665c; border-radius: .4rem; }
+#speedometer > span, #equipment-hud span { color: var(--accent); font-size: .72rem; }
+#speedometer strong { font-size: 2rem; font-variant-numeric: tabular-nums; margin-right: .4rem; }
+#speed-unit, #speedometer p { font-size: .7rem; color: var(--muted); }
+#speedometer p { margin: .25rem 0 0; }
+#speedometer meter { width: 100%; accent-color: var(--accent); }
+#equipment-hud { display: grid; gap: .25rem; }
+.settings-tabs { display: flex; gap: .5rem; margin-top: 1rem; }
+.settings-tabs [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.fields { display: grid; gap: .8rem; margin: 1.15rem 0; }
+.fields label { display: flex; gap: .75rem; align-items: center; justify-content: space-between; font-size: .85rem; }
+.fields select { font: inherit; color: inherit; background: #172321; padding: .4rem; border: 1px solid #53675e; border-radius: .25rem; max-width: 55%; }
+.fields input { accent-color: var(--accent); }
+@media (max-width: 680px) {
+  .game-nav { top: 5.2rem; right: .65rem; }
+  #speedometer, #equipment-hud { bottom: 5.2rem; right: 1.5rem; }
+}
+.hide-crosshair #crosshair { display: none; }

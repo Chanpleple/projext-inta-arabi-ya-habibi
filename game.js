@@ -247,8 +247,8 @@ function updatePlayer(dt) {
   const cos = Math.cos(player.yaw);
   const dx = (strafe * cos - forward * sin) * distance;
   const dz = (-forward * cos - strafe * sin) * distance;
-  if (canStandAt(player.x + dx, player.y, player.z, height)) player.x += dx;
-  if (canStandAt(player.x, player.y, player.z + dz, height)) player.z += dz;
+  if (canStandAt(player.x + dx, player.y, player.z, height) && !fleet.occupied(player.x + dx, player.z)) player.x += dx;
+  if (canStandAt(player.x, player.y, player.z + dz, height) && !fleet.occupied(player.x, player.z + dz)) player.z += dz;
 
   const oldY = player.y;
   player.vertical -= 15 * dt;
@@ -296,7 +296,16 @@ function clearPathFraction(origin, offset, margin) {
   }
   return 1;
 }
+const preferences = createGameSettings({ renderer, scene, camera, sun });
+const fleet = createTestFleet({ scene, box, canStandAt, keys, player, report, settings: preferences.values });
+const equipment = createPracticeEquipment({ scene, camera, box, clearPathFraction, report });
+
 function updateCamera() {
+  if (fleet.driving()) {
+    avatar.visible = false;
+    fleet.positionCamera(camera, clearPathFraction);
+    return;
+  }
   const sin = Math.sin(player.yaw);
   const cos = Math.cos(player.yaw);
   heading.set(-sin * Math.cos(player.pitch), Math.sin(player.pitch), -cos * Math.cos(player.pitch));
@@ -331,13 +340,25 @@ function report(message) {
   statusTimer = setTimeout(() => { $("status").textContent = ""; }, 3000);
 }
 function interact() {
+  if (fleet.driving()) {
+    fleet.exit();
+    return;
+  }
   const marker = focusedMarker();
-  if (!marker) return;
+  if (!marker) {
+    const car = fleet.nearest();
+    if (car && player.grounded) fleet.enter(car);
+    return;
+  }
   marker.active = !marker.active;
   marker.lamp.position.y = marker.active ? 1.63 : 1.17;
   marker.lamp.material.emissiveIntensity = marker.active ? 2.4 : .7;
 }
 function saveCheckpoint() {
+  if (fleet.driving()) {
+    report("Park and exit the car before saving.");
+    return;
+  }
   if (!player.grounded) {
     report("Land before saving a checkpoint.");
     return;
@@ -351,6 +372,10 @@ function saveCheckpoint() {
   }
 }
 function loadCheckpoint() {
+  if (fleet.driving()) {
+    report("Park and exit the car before loading.");
+    return;
+  }
   try {
     const save = JSON.parse(localStorage.getItem(checkpointKey));
     const valid = save && [save.x, save.y, save.z, save.yaw, save.pitch].every(Number.isFinite)
@@ -398,6 +423,7 @@ function drawMap(canvas, overview) {
       ctx.fillText(destination.name, x(destination.x) + 7, y(destination.z) - 5);
     }
   }
+  for (const car of fleet.cars) rect(car.x, car.z, 1.8, 1.8, "#de916e");
   ctx.save();
   ctx.translate(x(player.x), y(player.z));
   ctx.rotate(-player.yaw);
@@ -417,6 +443,8 @@ function setMode(next) {
   keys.clear();
   $("pause").hidden = next !== "menu";
   $("map").hidden = next !== "map";
+  $("settings").hidden = next !== "settings";
+  $("armory").hidden = next !== "armory";
   $("crosshair").hidden = next !== "play";
   $("prompt").textContent = "";
   if (next !== "play" && document.pointerLockElement === pointerTarget) document.exitPointerLock();
@@ -433,6 +461,7 @@ function play() {
   }
 }
 function chooseDestination(destination) {
+  fleet.exit(true);
   const { x, z, yaw } = destination;
   Object.assign(player, { x, z, yaw, y: 0, pitch: -.045, vertical: 0, grounded: true });
   report(destination.name);
@@ -448,11 +477,29 @@ for (const destination of destinations) {
 $("play").addEventListener("click", play);
 $("map-button").addEventListener("click", () => setMode("map"));
 $("close-map").addEventListener("click", () => setMode("menu"));
+$("settings-button").addEventListener("click", () => setMode("settings"));
+$("armory-button").addEventListener("click", () => setMode("armory"));
+for (const button of document.querySelectorAll("[data-panel]")) {
+  button.addEventListener("click", () => setMode(button.dataset.panel));
+}
+for (const button of document.querySelectorAll(".close-panel")) {
+  button.addEventListener("click", () => setMode("menu"));
+}
+$("equip").addEventListener("click", () => {
+  equipment.equip();
+  play();
+});
+pointerTarget.addEventListener("mousedown", (event) => {
+  if (event.button === 0 && mode === "play" && !fleet.driving()) equipment.fire();
+});
 document.addEventListener("pointerlockchange", () => {
   if (mode === "play" && document.pointerLockElement !== pointerTarget) setMode("menu");
 });
 document.addEventListener("mousemove", (event) => {
-  if (mode === "play" && document.pointerLockElement === pointerTarget) look(event.movementX * .0024, event.movementY * .0024);
+  if (mode !== "play" || document.pointerLockElement !== pointerTarget) return;
+  const scale = .0024 * preferences.values.sensitivity;
+  if (fleet.driving()) fleet.adjustView(event.movementX * scale, event.movementY * scale);
+  else look(event.movementX * scale, event.movementY * scale);
 });
 addEventListener("blur", () => keys.clear());
 addEventListener("keydown", (event) => {
@@ -461,7 +508,12 @@ addEventListener("keydown", (event) => {
     setMode(mode === "map" ? "menu" : "map");
     return;
   }
-  if (code === "Escape" && mode === "map") {
+  if (!repeat && (code === "KeyO" || code === "KeyB")) {
+    const panel = code === "KeyO" ? "settings" : "armory";
+    setMode(mode === panel ? "menu" : panel);
+    return;
+  }
+  if (code === "Escape" && ["map", "settings", "armory"].includes(mode)) {
     setMode("menu");
     return;
   }
@@ -471,11 +523,13 @@ addEventListener("keydown", (event) => {
     keys.add(code);
   }
   if (repeat) return;
-  if (code === "Space" && player.grounded && !player.crouched) {
+  if (code === "Space" && !fleet.driving() && player.grounded && !player.crouched) {
     player.vertical = 5.3;
     player.grounded = false;
   }
-  if (code === "KeyV") player.third = !player.third;
+  if (code === "KeyV" && !fleet.driving()) player.third = !player.third;
+  if (code === "Digit1" && !fleet.driving()) equipment.toggle();
+  if (code === "KeyR" && !fleet.driving()) equipment.fire();
   if (code === "KeyF") interact();
   if (code === "KeyK") saveCheckpoint();
   if (code === "KeyL") loadCheckpoint();
@@ -494,17 +548,26 @@ let lastHud = 0;
 renderer.setAnimationLoop((now) => {
   const dt = Math.min(Math.max(0, (now - lastTime) / 1000), .035);
   lastTime = now;
-  if (mode === "play") updatePlayer(dt);
+  if (mode === "play") {
+    if (fleet.driving()) fleet.update(dt);
+    else updatePlayer(dt);
+  }
   updateCamera();
+  preferences.updateSky();
+  equipment.update(now, mode === "play" && !fleet.driving());
   if (now - lastHud >= 75) {
     lastHud = now;
     drawMap($("minimap"), false);
     const area = player.x < -38 ? destinations[1] : player.x > 36 && player.z < 1 ? destinations[2] : destinations[0];
     $("district").textContent = area.name;
-    $("camera-label").textContent = player.third ? "THIRD PERSON" : "FIRST PERSON";
+    $("camera-label").textContent = fleet.driving() ? "CHASE CAMERA" : player.third ? "THIRD PERSON" : "FIRST PERSON";
+    fleet.updateHud();
     if (mode === "play") {
-      const marker = focusedMarker();
-      $("prompt").textContent = marker ? `F · ${marker.active ? "Lower" : "Raise"} ${marker.name.toLowerCase()}` : "";
+      const marker = !fleet.driving() && focusedMarker();
+      const car = !fleet.driving() && fleet.nearest();
+      $("prompt").textContent = fleet.driving() ? "" : marker
+        ? `F · ${marker.active ? "Lower" : "Raise"} ${marker.name.toLowerCase()}`
+        : car ? `F · Drive ${car.name}` : "";
     }
   }
   renderer.render(scene, camera);

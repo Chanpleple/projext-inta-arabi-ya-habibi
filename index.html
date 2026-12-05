@@ -7,17 +7,26 @@
   <title>Berlin Sandbox</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="vendor/three.min.js"></script>
+  <script defer src="vehicles.js"></script>
+  <script defer src="equipment.js"></script>
+  <script defer src="settings.js"></script>
   <script defer src="game.js"></script>
 </head>
 <body>
   <main>
     <div id="view" aria-label="Berlin practice district"></div>
     <header class="brand"><span class="mark" aria-hidden="true">B</span><div><h1>BERLIN SANDBOX</h1><p id="district">Alexanderplatz</p></div></header>
-    <button id="map-button" type="button"><kbd>M</kbd> District map</button>
+    <nav class="game-nav" aria-label="Game panels">
+      <button id="map-button" type="button"><kbd>M</kbd> District map</button>
+      <button id="armory-button" type="button"><kbd>B</kbd> Loadout</button>
+      <button id="settings-button" type="button"><kbd>O</kbd> Settings</button>
+    </nav>
     <div id="crosshair" aria-hidden="true"></div>
     <div id="prompt"></div>
     <div id="status" role="status"></div>
     <aside class="minimap" aria-label="Minimap"><canvas id="minimap" width="160" height="160"></canvas><div><span>N</span><span id="camera-label">FIRST PERSON</span></div></aside>
+    <aside id="speedometer" hidden aria-label="Vehicle speed"><span id="car-name"></span><div><strong id="speed">0</strong><span id="speed-unit">km/h</span></div><meter id="speed-meter" max="140" value="0" aria-label="Speed"></meter><p>W / S Drive · A / D Steer · Space Brake · F Exit</p></aside>
+    <aside id="equipment-hud" hidden><span id="equipment-name"></span><span id="equipment-hits"></span></aside>
     <footer><span><kbd>WASD</kbd> Move</span><span><kbd>F</kbd> Interact</span><span><kbd>V</kbd> Camera</span><span><kbd>Esc</kbd> Pause</span></footer>
     <section id="pause" class="overlay">
       <div class="panel">
@@ -25,6 +34,10 @@
         <h2 id="pause-title">Practice District</h2>
         <p class="description">Explore the square, the riverside and the station. Look for teal markers you can operate.</p>
         <button id="play" class="primary" type="button">Enter district <span aria-hidden="true">↗</span></button>
+        <div class="settings-tabs">
+          <button type="button" data-panel="armory"><kbd>B</kbd> Loadout</button>
+          <button type="button" data-panel="settings"><kbd>O</kbd> Settings</button>
+        </div>
         <p class="keys">Mouse to look · Shift to sprint · Space to jump · Ctrl to crouch · Q / E to lean</p>
         <p class="keys">K saves a checkpoint · L loads it</p>
       </div>
@@ -34,6 +47,41 @@
         <div class="map-heading"><div><p class="eyebrow">BERLIN SANDBOX</p><h2>District map</h2></div><button id="close-map" type="button" aria-label="Close map">✕</button></div>
         <canvas id="district-map" width="560" height="370" aria-label="District street layout"></canvas>
         <div id="destinations"></div>
+      </div>
+    </section>
+    <section id="settings" class="overlay" hidden>
+      <div class="panel">
+        <div class="map-heading"><h2>Settings</h2><button class="close-panel" type="button" aria-label="Close settings">✕</button></div>
+        <div class="settings-tabs" role="group" aria-label="Settings category">
+          <button type="button" data-tab="general" aria-pressed="true">General</button>
+          <button type="button" data-tab="graphics" aria-pressed="false">Graphics</button>
+        </div>
+        <div id="general" class="fields">
+          <label>Field of view <input id="fov" type="range" min="55" max="95" step="1"></label>
+          <label>Look sensitivity <input id="sensitivity" type="range" min="0.5" max="2" step="0.1"></label>
+          <label>Speed units <select id="units"><option value="km/h">km/h</option><option value="mph">mph</option></select></label>
+          <label>Show minimap <input id="showMinimap" type="checkbox"></label>
+          <label>Show crosshair <input id="showCrosshair" type="checkbox"></label>
+        </div>
+        <div id="graphics" class="fields" hidden>
+          <label>Atmospheric shaders <input id="shaders" type="checkbox"></label>
+          <label>Dynamic shadows <input id="shadows" type="checkbox"></label>
+          <label>Render quality <select id="quality"><option value="0.75">Performance</option><option value="1">Standard</option><option value="1.5">High</option></select></label>
+        </div>
+        <button id="reset-settings" type="button">Reset defaults</button>
+      </div>
+    </section>
+    <section id="armory" class="overlay" hidden>
+      <div class="panel">
+        <div class="map-heading"><h2>Loadout</h2><button class="close-panel" type="button" aria-label="Close loadout">✕</button></div>
+        <p class="description">Test your arcade blaster on the teal rings near Alexanderplatz.</p>
+        <div class="fields">
+          <label>Blaster <select id="blaster"><option value="pulse">Pulse Carbine</option><option value="spark">Spark Compact</option></select></label>
+          <label>Optic <select id="optic"><option value="none">None</option><option value="halo">Halo ring</option><option value="prism">Prism sight</option></select></label>
+          <label>Side module <select id="module"><option value="none">None</option><option value="coil">Light coil</option><option value="fin">Stabilizer fin</option></select></label>
+          <label>Finish <select id="skin"><option value="mint">Mint Alloy</option><option value="amber">Amber Circuit</option><option value="ice">Arctic Glass</option><option value="carbon">Carbon Ink</option></select></label>
+        </div>
+        <button type="button" id="equip" class="primary">Equip and resume <span aria-hidden="true">↗</span></button>
       </div>
     </section>
   </main>
